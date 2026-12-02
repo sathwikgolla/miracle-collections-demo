@@ -7,6 +7,7 @@
 
 export interface PlaceOrderLineInput {
   productId: string;
+  expectedPrice?: number;
   qty: number;
   color?: string;
   size?: string;

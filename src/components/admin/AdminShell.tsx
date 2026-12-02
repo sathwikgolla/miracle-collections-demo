@@ -1,5 +1,6 @@
 "use client";
 
+import type { Product } from "@/lib/types";
 import { useState } from "react";
 import { AdminProvider, useAdmin } from "@/context/AdminContext";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
@@ -56,9 +57,9 @@ function AdminLayoutShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({ children, boutiqueProducts }: { children: React.ReactNode; boutiqueProducts: Product[] }) {
   return (
-    <AdminProvider>
+    <AdminProvider initialBoutique={boutiqueProducts}>
       <AdminLayoutShell>{children}</AdminLayoutShell>
     </AdminProvider>
   );

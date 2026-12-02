@@ -35,9 +35,13 @@ import {
   handleImageError,
   isProductInStock,
 } from "@/lib/utils";
+import { boutiquePath, boutiqueSelection } from "@/lib/boutique";
+import { getCurrentUser } from "@/lib/supabase/auth";
 import { getRelatedProductsForCards } from "@/lib/supabase/products-light";
 
 export function ProductDetailClient({ product }: { product: Product }) {
+  const boutique = product.storefront === "boutique";
+  const [saving, setSaving] = useState(false);
   const router = useRouter();
   const {
     addToCart,
@@ -50,22 +54,30 @@ export function ProductDetailClient({ product }: { product: Product }) {
   } = useStore();
   const [qty, setQty] = useState(1);
   const [color, setColor] = useState<string | undefined>(
-    product.colors[0] ?? undefined
+    boutique ? undefined : product.colors[0] ?? undefined
   );
-  const [size, setSize] = useState<string | undefined>(product.sizes[0] ?? undefined);
+  const [size, setSize] = useState<string | undefined>(boutique ? undefined : product.sizes[0] ?? undefined);
   const [descOpen, setDescOpen] = useState(true);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
 
+  const selection = boutique ? boutiqueSelection(product, color, size) : undefined;
+  const price = selection?.price ?? product.price;
+  const sizes = boutique && color && product.variants?.length
+    ? [...new Set(product.variants.filter((v) => v.color?.trim() === color)
+      .map((v) => v.size?.trim()).filter(Boolean))]
+    : product.sizes;
+  const complete = (!product.colors.length || color) && (!sizes.length || size);
   const wished = isWishlisted(product.id);
   const priceAlerted = isPriceAlerted(product.id);
-  const pct = discountPercent(product.mrp, product.price);
+  const pct = discountPercent(product.mrp, price);
 
   // Cap the quantity selector to the purchasable stock for the selected
   // size/colour (the cart and checkout clamp again server-side).
-  const maxQty = Math.max(1, Math.min(10, getAvailableStock(product, color, size)));
+  const maxQty = Math.max(1, Math.min(10, selection?.stock ?? getAvailableStock(product, color, size)));
   // Whole-product availability (shared rule): disables purchase when every
   // variant (or the product-level stock) is zero.
-  const inStock = isProductInStock(product);
+  const displayedStock = selection && complete ? selection.stock : product.stock;
+  const inStock = boutique ? displayedStock > 0 : isProductInStock(product);
 
   useEffect(() => {
     setQty((q) => Math.min(q, maxQty));
@@ -73,32 +85,54 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
   // Fetch related products separately to avoid loading full catalog
   useEffect(() => {
+    if (boutique) return;
     getRelatedProductsForCards(product.categoryId, product.id, 6).then(setRelatedProducts);
-  }, [product.categoryId, product.id]);
+  }, [boutique, product.categoryId, product.id]);
 
   useEffect(() => {
-    addRecentlyViewed(product.id);
-  }, [product.id, addRecentlyViewed]);
+    if (!boutique) addRecentlyViewed(product.id);
+  }, [boutique, product.id, addRecentlyViewed]);
 
   const requireOptions = () => {
     if (product.colors.length && !color) {
       toast("Please select a color", "error");
       return false;
     }
-    if (product.sizes.length && !size) {
+    if (sizes.length && !size) {
       toast("Please select a size", "error");
       return false;
     }
     return true;
   };
 
+  const purchaseBoutique = async (buyNow: boolean) => {
+    if (saving || !requireOptions()) return;
+    setSaving(true);
+    try {
+      await addToCart(product.id, qty, color, size, product);
+      toast(buyNow ? "Proceeding to checkout" : "Added to cart");
+      if (buyNow) router.push("/checkout");
+    } catch (error) {
+      if (!await getCurrentUser()) {
+        router.replace(`/login?next=${encodeURIComponent(boutiquePath(product.slug))}`);
+      } else {
+        toast(error instanceof Error ? error.message : "Couldn't add this item.", "error");
+        router.refresh();
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleAddToCart = () => {
+    if (boutique) return purchaseBoutique(false);
     if (!requireOptions()) return;
     addToCart(product.id, qty, color, size);
     toast("Added to cart");
   };
 
   const handleBuyNow = () => {
+    if (boutique) return purchaseBoutique(true);
     if (!requireOptions()) return;
     addToCart(product.id, qty, color, size);
     toast("Proceeding to checkout");
@@ -113,17 +147,18 @@ export function ProductDetailClient({ product }: { product: Product }) {
           Home
         </Link>
         <ChevronRight size={12} />
-        <Link href="/products" className="hover:text-black">
-          Products
+        <Link href={boutique ? "/boutique" : "/products"} className="hover:text-black">
+          {boutique ? "Boutique" : "Products"}
         </Link>
         <ChevronRight size={12} />
-        <Link
-          href={`/products?category=${product.categoryId}`}
-          className="capitalize hover:text-black"
-        >
-          {product.categoryId}
-        </Link>
-        <ChevronRight size={12} />
+        {!boutique && (
+          <>
+            <Link href={`/products?category=${product.categoryId}`} className="capitalize hover:text-black">
+              {product.categoryId}
+            </Link>
+            <ChevronRight size={12} />
+          </>
+        )}
         <span className="truncate text-neutral-700">{product.name}</span>
       </nav>
 
@@ -132,7 +167,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
         <div className="lg:sticky lg:top-36 lg:self-start">
           <ProductImageZoom
             images={product.images}
-            price={product.price}
+            price={price}
             mrp={product.mrp}
             alt={product.name}
           />
@@ -155,18 +190,18 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <span className="text-sm text-neutral-400">
               {formatCount(product.reviews)} ratings & reviews
             </span>
-            {product.stock < 20 && (
+            {displayedStock < 20 && (
               <span className="rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">
-                Only {product.stock} left
+                Only {displayedStock} left
               </span>
             )}
           </div>
 
           <div className="mt-4 rounded-lg bg-neutral-50 p-4">
-            <PriceDisplay price={product.price} mrp={product.mrp} size="lg" />
+            <PriceDisplay price={price} mrp={product.mrp} size="lg" />
             {pct > 0 && (
               <p className="mt-1 text-xs text-neutral-500">
-                You save <span className="font-semibold text-green-700">₹{(product.mrp - product.price).toLocaleString("en-IN")}</span> on MRP
+                You save <span className="font-semibold text-green-700">₹{(product.mrp - price).toLocaleString("en-IN")}</span> on MRP
               </p>
             )}
             <p className="mt-1 text-xs text-neutral-500">
@@ -178,13 +213,13 @@ export function ProductDetailClient({ product }: { product: Product }) {
           {product.colors.length > 0 && (
             <div className="mt-5">
               <p className="text-sm font-bold text-black">
-                Color: <span className="font-medium text-neutral-500">{color}</span>
+                Color: <span className="font-medium text-neutral-500">{color ?? "Select"}</span>
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {product.colors.map((c) => (
                   <button
                     key={c}
-                    onClick={() => setColor(c)}
+                    onClick={() => { setColor(c); if (boutique) setSize(undefined); }}
                     className={cn(
                       "rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
                       color === c
@@ -200,13 +235,13 @@ export function ProductDetailClient({ product }: { product: Product }) {
           )}
 
           {/* Sizes */}
-          {product.sizes.length > 0 && (
+          {sizes.length > 0 && (
             <div className="mt-5">
               <p className="text-sm font-bold text-black">
-                Size: <span className="font-medium text-neutral-500">{size}</span>
+                Size: <span className="font-medium text-neutral-500">{size ?? "Select"}</span>
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {product.sizes.map((s) => (
+                {sizes.map((s) => (
                   <button
                     key={s}
                     onClick={() => setSize(s)}
@@ -233,15 +268,16 @@ export function ProductDetailClient({ product }: { product: Product }) {
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Button size="lg" variant="outline" onClick={handleAddToCart} className="w-full" disabled={!inStock}>
+            <Button size="lg" variant="outline" onClick={handleAddToCart} className="w-full" disabled={!inStock || saving}>
               <ShoppingCart size={18} /> {inStock ? "Add to Cart" : "Out of Stock"}
             </Button>
-            <Button size="lg" onClick={handleBuyNow} className="w-full" disabled={!inStock}>
+            <Button size="lg" onClick={handleBuyNow} className="w-full" disabled={!inStock || saving}>
               <Zap size={18} /> Buy Now
             </Button>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-3">
+          {boutique && complete && !inStock && <p role="status" className="mt-3 text-sm text-red-600">This selection is unavailable.</p>}
+          {!boutique && <div className="mt-3 flex flex-wrap gap-3">
             <button
               onClick={() => toggleWishlist(product.id)}
               className={cn(
@@ -266,7 +302,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
               <Bell size={14} />
               {priceAlerted ? "Price alert set ✓" : "Notify me if price drops"}
             </button>
-          </div>
+          </div>}
 
           {/* Delivery */}
           <div className="mt-6 rounded-lg border border-neutral-200 p-4">
@@ -281,10 +317,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
                   {formatDeliveryDate()}
                 </span>
               </li>
-              <li className="flex items-center gap-2">
+              {!boutique && <li className="flex items-center gap-2">
                 <Check size={16} className="text-green-600" />
                 Cash on Delivery available
-              </li>
+              </li>}
               <li className="flex items-center gap-2">
                 <Check size={16} className="text-green-600" />
                 7-day easy returns & replacement
@@ -346,14 +382,14 @@ export function ProductDetailClient({ product }: { product: Product }) {
           </div>
 
           {/* Reviews */}
-          <ReviewsSection product={product} />
+          {!boutique && <ReviewsSection product={product} />}
 
           {/* Q&A */}
-          <ProductQA product={product} />
+          {!boutique && <ProductQA product={product} />}
         </div>
 
         {/* Related products (desktop sidebar fallback) */}
-        <div className="hidden lg:block">
+        {!boutique && <div className="hidden lg:block">
           <div className="sticky top-40 rounded-lg border border-neutral-200 p-5">
             <h3 className="mb-3 text-sm font-bold text-black">Related products</h3>
             <div className="space-y-3">
@@ -380,11 +416,11 @@ export function ProductDetailClient({ product }: { product: Product }) {
               ))}
             </div>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Related products grid */}
-      <div className="mt-12">
+      {!boutique && <div className="mt-12">
         <h2 className="mb-4 text-lg font-bold text-black sm:text-xl">
           You may also like
         </h2>
@@ -393,7 +429,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <ProductCard key={p.id} product={p} />
           ))}
         </div>
-      </div>
+      </div>}
     </main>
   );
 }

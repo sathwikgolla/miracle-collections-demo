@@ -31,6 +31,7 @@ export async function getProducts(): Promise<Product[] | null> {
         *,
         product_variants (*)
       `)
+      .eq('storefront', 'regular')
       .eq('status', 'live')
       .order('created_at', { ascending: false });
 
@@ -54,6 +55,7 @@ export async function getProductById(id: string): Promise<Product | null> {
         *,
         product_variants (*)
       `)
+      .eq('storefront', 'regular')
       .eq('id', id)
       .single();
 
@@ -78,6 +80,7 @@ export async function getProductsByCategory(categoryId: string): Promise<Product
         product_variants (*)
       `)
       .eq('category_id', categoryId)
+      .eq('storefront', 'regular')
       .eq('status', 'live')
       .order('created_at', { ascending: false });
 
@@ -102,6 +105,7 @@ export async function getProductsByGender(gender: string): Promise<Product[]> {
         product_variants (*)
       `)
       .eq('gender', gender)
+      .eq('storefront', 'regular')
       .eq('status', 'live')
       .order('created_at', { ascending: false });
 
@@ -125,6 +129,7 @@ export async function searchProducts(query: string): Promise<Product[]> {
         *,
         product_variants (*)
       `)
+      .eq('storefront', 'regular')
       .eq('status', 'live')
       .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
       .order('created_at', { ascending: false });

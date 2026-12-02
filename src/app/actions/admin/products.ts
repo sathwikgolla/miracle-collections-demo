@@ -26,6 +26,8 @@ function revalidateProductViews(slug?: string | null) {
   revalidatePath("/");
   revalidatePath("/products");
   revalidatePath("/admin/products");
+  revalidatePath("/boutique");
+  if (slug) revalidatePath(`/boutique/${encodeURIComponent(slug)}`);
   if (slug) revalidatePath(`/product/${slug}`);
 }
 
@@ -49,6 +51,30 @@ async function readProductWithVariants(id: string): Promise<Product | null> {
  * it will never be found under. Returns an error message, or null when valid.
  */
 async function validateCatalogRef(product: Partial<Product>): Promise<string | null> {
+  // A Boutique product must belong to one of the Boutiques created in
+  // Admin → Boutique. The id comes from the form; it is re-checked against the
+  // database so a stale or forged id can never be stored.
+  if (product.storefront === "boutique") {
+    const boutiqueId = (product.boutiqueId ?? "").trim();
+    if (!boutiqueId) return "Select a Boutique for this product.";
+    const { data: boutique, error: boutiqueError } = await adminSupabase
+      .from("boutiques")
+      .select("id")
+      .eq("id", boutiqueId)
+      .maybeSingle();
+    if (boutiqueError || !boutique) return "Select a valid Boutique for this product.";
+  }
+
+  if (product.storefront === "boutique" && product.variants) {
+    const selections = new Set<string>();
+    for (const variant of product.variants) {
+      const key = JSON.stringify([variant.color?.trim() || "", variant.size?.trim() || ""]);
+      if (selections.has(key)) return "Each Boutique variant needs a distinct color and size combination.";
+      if (variant.priceOverride != null && (!Number.isFinite(variant.priceOverride) || variant.priceOverride < 0))
+        return "Enter a valid price for each Boutique variant.";
+      selections.add(key);
+    }
+  }
   const categoryId = (product.categoryId ?? "").trim();
   if (!categoryId) return null;
 
@@ -133,6 +159,8 @@ export async function adminCreateProduct(
       .insert({
         id: productId,
         slug,
+        storefront: product.storefront,
+        boutique_id: product.storefront === "boutique" ? product.boutiqueId ?? null : null,
         name: product.name,
         brand: product.brand,
         category_id: product.categoryId,
@@ -266,6 +294,15 @@ export async function adminUpdateProduct(
     const { data, error } = await adminSupabase
       .from('products')
       .update({
+        storefront: product.storefront,
+        // Regular products are explicitly detached; an update that omits the
+        // storefront leaves the existing Boutique link untouched.
+        ...(product.storefront !== undefined
+          ? {
+              boutique_id:
+                product.storefront === "boutique" ? product.boutiqueId ?? null : null,
+            }
+          : {}),
         name: product.name,
         brand: product.brand,
         category_id: product.categoryId,

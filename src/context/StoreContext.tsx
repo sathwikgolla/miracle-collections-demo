@@ -29,7 +29,8 @@ import { getCurrentUser, signIn, signOut, signUp, getUserProfile } from "@/lib/s
 import { getProductsForCards, getProductById as fetchProductById } from "@/lib/supabase/products-light";
 import { getCategories, type SubcategoryOption } from "@/lib/supabase/categories";
 import { buildSubcategoryOptions } from "@/lib/catalogTaxonomy";
-import { getCart, addToCart as addToCartSupabase, updateCartItem as updateCartItemSupabase, removeFromCart as removeFromCartSupabase, clearCart as clearCartSupabase } from "@/lib/supabase/cart";
+import { cartProduct } from "@/lib/boutique";
+import { addBoutiqueCartItem, getCart, addToCart as addToCartSupabase, updateCartItem as updateCartItemSupabase, removeFromCart as removeFromCartSupabase, clearCart as clearCartSupabase } from "@/lib/supabase/cart";
 import { getWishlist, addToWishlist as addToWishlistSupabase, removeFromWishlist as removeFromWishlistSupabase, toggleWishlist as toggleWishlistSupabase } from "@/lib/supabase/wishlist";
 import { getOrders, getOrderById } from "@/lib/supabase/orders";
 import { placeOrderSecure, cancelOrderSecure, submitOrderPaymentUtr } from "@/app/actions/orders";
@@ -93,7 +94,7 @@ interface StoreValue {
   removeAddress: (id: string) => Promise<boolean>;
 
   // Cart
-  addToCart: (productId: string, qty?: number, color?: string, size?: string) => Promise<void>;
+  addToCart: (productId: string, qty?: number, color?: string, size?: string, boutique?: Product) => Promise<void>;
   removeFromCart: (key: string) => Promise<void>;
   updateQty: (key: string, qty: number) => Promise<void>;
   moveToWishlist: (key: string) => Promise<void>;
@@ -453,7 +454,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Cart
   const addToCart = useCallback(
-    async (productId: string, qty = 1, color?: string, size?: string) => {
+    async (productId: string, qty = 1, color?: string, size?: string, boutique?: Product) => {
+      if (boutique?.storefront === "boutique") {
+        const saved = await addBoutiqueCartItem(boutique, qty, color, size);
+        setCart((prev) => {
+          if (!prev.some((item) => item.key === saved.key)) return [...prev, saved];
+          return prev.map((item) => item.key === saved.key ? saved : item);
+        });
+        return;
+      }
       if (!user) return;
       // Respect real availability: don't add an item whose selected variant is
       // out of stock (the server re-validates stock at checkout).
@@ -536,8 +545,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (item) {
         // Clamp to the real purchasable stock for the selected variant as well
         // as the UI ceiling of 10.
-        const product = products.find((p) => p.id === item.productId);
-        const available = product ? getAvailableStock(product, item.color, item.size) : undefined;
+        const product = cartProduct(item, products);
+        const available = item.boutique ? product?.stock ?? 0 :
+          product ? getAvailableStock(product, item.color, item.size) : undefined;
         const upper = Math.min(10, available ?? 10);
         const nextQty = Math.max(1, Math.min(upper, qty));
         if (qty > upper) toast(`Only ${upper} available`, "error");

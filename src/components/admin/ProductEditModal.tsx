@@ -12,10 +12,11 @@ import {
   Upload,
   Loader2,
 } from "lucide-react";
-import type { AdminProduct, AdminVariant } from "@/lib/adminTypes";
+import type { AdminBoutique, AdminProduct, AdminVariant } from "@/lib/adminTypes";
 import { handleImageError } from "@/lib/utils";
 import { useAdmin } from "@/context/AdminContext";
 import { uploadProductImage } from "@/app/actions/admin/upload-image";
+import { adminListBoutiques } from "@/app/actions/admin/boutiques";
 
 interface ProductEditModalProps {
   product: AdminProduct | null;
@@ -36,6 +37,10 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
   const [price, setPrice] = useState(product?.price || 1299);
   const [mrp, setMrp] = useState(product?.mrp || 2499);
   const [costPrice, setCostPrice] = useState(product?.costPrice || 600);
+  const [storefront, setStorefront] = useState<"regular" | "boutique">(product?.storefront ?? "regular");
+  const [boutiques, setBoutiques] = useState<AdminBoutique[]>([]);
+  const [boutiqueId, setBoutiqueId] = useState(product?.boutiqueId ?? "");
+  const [boutiquesError, setBoutiquesError] = useState("");
   const [status, setStatus] = useState<"live" | "draft">(product?.status || "live");
   const [description, setDescription] = useState(product?.description || "");
   const [badges, setBadges] = useState<string[]>(product?.badges || ["New"]);
@@ -81,6 +86,27 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
     );
   }, [subcategories, categoryId, gender]);
 
+  // Boutiques are fetched from the database (never hardcoded), so every
+  // Boutique created in Admin → Boutique appears here immediately.
+  useEffect(() => {
+    let active = true;
+    adminListBoutiques()
+      .then((result) => {
+        if (!active) return;
+        if (result.success) {
+          setBoutiques(result.data ?? []);
+        } else {
+          setBoutiquesError(result.error || "Could not load Boutiques.");
+        }
+      })
+      .catch(() => {
+        if (active) setBoutiquesError("Could not load Boutiques.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Keep the chosen sub-category valid whenever the category/audience changes.
   useEffect(() => {
     if (subcategoryOptions.length === 0) return;
@@ -123,12 +149,20 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
   const handleUpdateVariant = (
     index: number,
     field: keyof AdminVariant,
-    val: string | number
+    val: string | number | undefined
   ) => {
     const updated = [...variants];
     updated[index] = { ...updated[index], [field]: val };
     setVariants(updated);
   };
+
+  const variantPriceInput = (variant: AdminVariant, index: number) => (
+    <input type="number" min="0" step="0.01" aria-label={`Variant ${index + 1} price`}
+      placeholder={String(price)} value={variant.priceOverride ?? ""}
+      onChange={(e) => handleUpdateVariant(index, "priceOverride",
+        e.target.value === "" ? undefined : Number(e.target.value))}
+      className="w-24 rounded border border-neutral-300 bg-white px-2 py-1 text-black" />
+  );
 
   const handleRemoveVariant = (index: number) => {
     // Removing every variant is allowed: the product then falls back to its
@@ -199,6 +233,10 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
       setSubmitError("Product name is required");
       return;
     }
+    if (storefront === "boutique" && !boutiqueId) {
+      setSubmitError("Select the Boutique this product belongs to.");
+      return;
+    }
 
     setSubmitError("");
     setIsSubmitting(true);
@@ -216,6 +254,8 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
         mrp: Number(mrp),
         costPrice: Number(costPrice),
         status,
+        storefront,
+        boutiqueId: storefront === "boutique" ? boutiqueId : null,
         description,
         badges,
         images: images.length > 0 ? images : ["https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=80"],
@@ -274,6 +314,43 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+          )}
+
+          <label className="block space-y-1 font-semibold text-neutral-700">
+            <span>Storefront</span>
+            <select value={storefront} onChange={(e) => setStorefront(e.target.value === "boutique" ? "boutique" : "regular")}
+              className="block rounded-md border border-neutral-300 bg-white px-3 py-2 text-black">
+              <option value="regular">Regular shop</option>
+              <option value="boutique">Boutique</option>
+            </select>
+          </label>
+
+          {storefront === "boutique" && (
+            <label className="block space-y-1 font-semibold text-neutral-700">
+              <span>Select Boutique *</span>
+              <select
+                required
+                value={boutiqueId}
+                onChange={(e) => setBoutiqueId(e.target.value)}
+                className="block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-black"
+              >
+                <option value="">
+                  {boutiques.length > 0 ? "Select a Boutique" : "No Boutiques available"}
+                </option>
+                {boutiques.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              {boutiquesError ? (
+                <span className="block text-[11px] font-normal text-rose-600">{boutiquesError}</span>
+              ) : boutiques.length === 0 ? (
+                <span className="block text-[11px] font-normal text-neutral-500">
+                  Create a Boutique in Admin → Boutique before saving a Boutique product.
+                </span>
+              ) : null}
+            </label>
           )}
 
           {/* Basic Info */}
@@ -619,6 +696,9 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
                         className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-black text-xs focus:border-black focus:outline-none"
                       />
                     </div>
+                    {storefront === "boutique" && <label className="grid gap-1 text-neutral-500">
+                      Variant price (optional) {variantPriceInput(v, i)}
+                    </label>}
                     <div className="col-span-2">
                       <label className="text-[10px] text-neutral-500 font-medium">Available Stock</label>
                       <input
@@ -642,6 +722,7 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
                     <th className="py-2 px-3">SKU</th>
                     <th className="py-2 px-3">Size</th>
                     <th className="py-2 px-3">Color</th>
+                    {storefront === "boutique" && <th className="py-2 px-3">Variant price (optional)</th>}
                     <th className="py-2 px-3 text-right">Available Stock</th>
                     <th className="py-2 px-3 text-center w-10">Action</th>
                   </tr>
@@ -673,6 +754,7 @@ export function ProductEditModal({ product, onClose }: ProductEditModalProps) {
                           className="w-28 rounded border border-neutral-300 bg-white px-2 py-1 text-black text-xs focus:border-black focus:outline-none"
                         />
                       </td>
+                      {storefront === "boutique" && <td className="py-2 px-3">{variantPriceInput(v, i)}</td>}
                       <td className="py-2 px-3 text-right">
                         <input
                           type="number"

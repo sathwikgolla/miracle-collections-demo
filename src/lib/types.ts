@@ -36,6 +36,9 @@ export interface ProductVariant {
 }
 
 export interface Product {
+  storefront?: "regular" | "boutique";
+  /** Boutique the product belongs to (boutique products only). */
+  boutiqueId?: string | null;
   id: string;
   slug: string;
   name: string;
@@ -64,6 +67,8 @@ export interface Product {
 }
 
 export interface CartItem {
+  boutiqueProduct?: Product;
+  boutique?: boolean;
   key: string;
   productId: string;
   qty: number;

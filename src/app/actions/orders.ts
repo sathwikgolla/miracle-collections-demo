@@ -33,6 +33,7 @@ import type {
 /** Map internal function messages to safe, non-revealing customer messages. */
 function safeOrderError(message: string): string {
   const m = (message ?? "").toLowerCase();
+  if (m.includes("boutique_price_changed")) return "A Boutique price changed. Review your cart before paying.";
   if (m.includes("insufficient_stock")) return "Some items in your cart are out of stock.";
   if (m.includes("product_not_found") || m.includes("product_unavailable"))
     return "One of the items is no longer available.";
@@ -312,6 +313,7 @@ export async function submitPaymentVerification(
       .map((i) => ({
         product_id: i.productId,
         quantity: Math.floor(Number(i.qty)),
+        expected_price: i.expectedPrice,
         color: i.color ?? null,
         size: i.size ?? null,
       }));

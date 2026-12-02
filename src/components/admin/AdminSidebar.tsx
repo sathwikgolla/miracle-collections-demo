@@ -82,6 +82,12 @@ export function AdminSidebar({ mobileOpen, setMobileOpen }: AdminSidebarProps) {
           badge: null,
         },
         {
+          href: "/admin/boutiques",
+          label: "Boutique",
+          icon: Store,
+          badge: null,
+        },
+        {
           href: "/admin/inventory",
           label: "Inventory & Stock",
           icon: Warehouse,

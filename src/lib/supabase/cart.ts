@@ -1,5 +1,7 @@
 import { supabase } from './client';
-import type { CartItem } from '@/lib/types';
+import { transformProduct } from './productMapper';
+import { boutiqueSelection } from '@/lib/boutique';
+import type { Product, CartItem } from '@/lib/types';
 
 /**
  * Get user's cart
@@ -8,7 +10,10 @@ export async function getCart(userId: string): Promise<CartItem[]> {
   try {
     const { data, error } = await supabase
       .from('cart_items')
-      .select('id, user_id, product_id, quantity, color, size')
+      // One shared cart for every storefront. The embedded product tells us
+      // whether a line is a Boutique piece; the public product columns are
+      // still protected by the products RLS policy.
+      .select('id, user_id, product_id, quantity, color, size, boutique_product:products(*, product_variants(*))')
       .eq('user_id', userId);
 
     if (error) throw error;
@@ -45,6 +50,29 @@ export async function addToCart(
   } catch (error) {
     return null;
   }
+}
+
+/** Add a validated selection to the same cart, returning its database row identity. */
+export async function addBoutiqueCartItem(product: Product, qty: number, color?: string, size?: string) {
+  const { data, error } = await supabase.rpc('add_boutique_cart_item', {
+    p_product_id: product.id, p_quantity: qty, p_color: color ?? null, p_size: size ?? null,
+    p_expected_price: boutiqueSelection(product, color, size).price,
+  });
+  if (error) {
+    if (error.message.includes('unauthenticated')) throw new Error("Please sign in again to add Boutique pieces.");
+    if (error.message.includes('cart_quantity_limit')) throw new Error("A cart selection can contain up to 10 pieces.");
+    if (error.message.includes('insufficient_stock')) throw new Error("There isn't enough stock for this quantity.");
+    if (error.message.includes('boutique_price_changed')) throw new Error("The price changed. Please review the updated selection.");
+    if (/invalid_variant|product_unavailable/.test(error.message)) throw new Error("This selection is no longer available.");
+    throw new Error("Couldn't add this item. Please try again.");
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as CartItemRow | null | undefined;
+  if (!row) throw new Error("Couldn't add this item. Please try again.");
+  return {
+    ...transformCartItem(row),
+    boutique: true,
+    boutiqueProduct: product,
+  };
 }
 
 /**
@@ -128,12 +156,33 @@ export async function clearCart(userId: string): Promise<boolean> {
   }
 }
 
+interface CartItemRow {
+  id: string;
+  product_id: string;
+  quantity: number;
+  color: string | null;
+  size: string | null;
+  boutique?: boolean;
+  boutique_product?: unknown;
+}
+
 /**
  * Transform database cart item to app cart item format
  */
-function transformCartItem(data: any): CartItem {
+function transformCartItem(data: CartItemRow): CartItem {
+  // The cart -> products relationship is many-to-one, but the untyped client
+  // can describe the embed as an array. Accept either shape so the shared cart
+  // never loses a line because of response typing.
+  const rawProduct = Array.isArray(data.boutique_product)
+    ? data.boutique_product[0]
+    : data.boutique_product;
+  const boutiqueProduct = rawProduct ? transformProduct(rawProduct) : undefined;
   return {
     key: data.id,
+    // `add_boutique_cart_item` returns a bare cart row (no embed), so it sets
+    // this flag explicitly; `getCart` derives it from the embedded product.
+    boutique: data.boutique === true || boutiqueProduct?.storefront === 'boutique',
+    boutiqueProduct,
     productId: data.product_id,
     qty: data.quantity,
     color: data.color ?? undefined,

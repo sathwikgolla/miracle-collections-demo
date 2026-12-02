@@ -15,6 +15,22 @@ export interface StaffMember {
   status: "active" | "inactive";
 }
 
+/**
+ * A Boutique account created by the main admin from /admin/boutiques.
+ * Passwords are never part of this shape.
+ */
+export interface AdminBoutique {
+  id: string;
+  name: string;
+  ownerName: string;
+  email: string;
+  phone: string;
+  address: string;
+  pincode: string;
+  deliveryAddress: string;
+  createdAt: string;
+}
+
 export interface AdminVariant {
   id: string;
   sku: string;
@@ -26,6 +42,9 @@ export interface AdminVariant {
 }
 
 export interface AdminProduct {
+  storefront?: "regular" | "boutique";
+  /** Boutique this product belongs to (required when storefront = 'boutique'). */
+  boutiqueId?: string | null;
   id: string;
   slug: string;
   name: string;

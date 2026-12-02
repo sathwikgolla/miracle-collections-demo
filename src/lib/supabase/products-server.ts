@@ -1,4 +1,6 @@
 import 'server-only';
+import { redirect } from 'next/navigation';
+import { boutiquePath } from '@/lib/boutique';
 
 import { createClient } from './server';
 import { transformProduct } from './productMapper';
@@ -19,6 +21,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
         *,
         product_variants (*)
       `)
+      .eq('storefront', 'regular')
       .eq('slug', slug)
       .single();
 
@@ -29,4 +32,16 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     console.error('Error fetching product by slug:', error);
     return null;
   }
+}
+
+export async function getBoutiqueProducts(slug?: string): Promise<Product[]> {
+  const client = await createClient();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user || user.is_anonymous) redirect(`/login?next=${encodeURIComponent(boutiquePath(slug))}`);
+  let query = client.from('products').select('*, product_variants(*)')
+    .eq('storefront', 'boutique').eq('status', 'live');
+  if (slug !== undefined) query = query.eq('slug', slug);
+  const { data, error } = await query.order('created_at', { ascending: false });
+  if (error) throw error;
+  return data.map(transformProduct);
 }

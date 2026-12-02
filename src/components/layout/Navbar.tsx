@@ -27,6 +27,7 @@ import {
   Moon,
   Package,
   Settings,
+  Store,
   ShoppingCart,
   Sun,
   User,
@@ -265,6 +266,11 @@ export function Navbar() {
               )}
             </div>
 
+            <Link href="/boutique" className={cn(iconBtn, "hidden sm:flex")}>
+              <Store size={22} />
+              <span className="text-[11px] font-medium">Boutique</span>
+            </Link>
+
             {/* Wishlist */}
             <Link href="/wishlist" className={cn(iconBtn, "hidden sm:flex")}>
               <span className="relative">
@@ -450,6 +456,13 @@ export function Navbar() {
                 className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50"
               >
                 <Package size={18} className="text-neutral-400" /> My Orders
+              </Link>
+              <Link
+                href="/boutique"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50"
+              >
+                <Store size={18} className="text-neutral-400" /> Boutique
               </Link>
               <Link
                 href="/wishlist"

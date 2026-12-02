@@ -140,13 +140,13 @@ try {
   check("CP1 deactivated coupon gives NO discount (total=999, discount=0)",
     Number(quote.coupon_discount) === 0 && Number(quote.total) === 999, JSON.stringify(quote));
   await expectError("CP2 submitting WITH a coupon is rejected by the DB",
-    () => submit(cust1, SHIP1, "UTRCOUP001", "SAVE10"), "coupon_not_allowed");
+    () => submit(cust1, SHIP1, "111111111111", "SAVE10"), "coupon_not_allowed");
   const cp = await q(`SELECT code, active FROM coupons WHERE code IN ('SAVE10','WELCOME20','FLAT100') ORDER BY code`);
   check("CP3 all three seeded codes exist but are inactive (history preserved)",
     cp.length === 3 && cp.every((c) => c.active === false), JSON.stringify(cp));
 
   // ---- UTR submission ----
-  const sub1 = await submit(cust1, SHIP1, "UTRAUD1111");
+  const sub1 = await submit(cust1, SHIP1, "222222222222");
   check("U1 submit succeeds; no order created; cart cleared",
     sub1?.success === true &&
     (await q(`SELECT count(*) c FROM orders WHERE user_id=$1`, [cust1]))[0].c === "0" &&
@@ -155,9 +155,9 @@ try {
   check("U2 pending record stores complete address + server-computed total",
     pv1.shipping.landmark === "Beside Library" && pv1.shipping.pincode === "560001" &&
     Number(pv1.total) === 999 && pv1.status === "pending");
-  await expectError("U3 duplicate pending rejected", () => submit(cust1, SHIP1, "UTRAUD1112"), "already_pending");
+  await expectError("U3 duplicate pending rejected", () => submit(cust1, SHIP1, "333333333333"), "already_pending");
   await expectError("U4 invalid UTR (too short) rejected", () => submit(cust3, SHIP1, "abc12"), "invalid_utr");
-  await expectError("U5 duplicate UTR reuse rejected", () => submit(cust3, SHIP1, "UTRAUD1111"), "duplicate_utr");
+  await expectError("U5 duplicate UTR reuse rejected", () => submit(cust3, SHIP1, "222222222222"), "duplicate_utr");
   await expectError("U6 non-admin cannot approve", () => approve(cust3, sub1.verification_id), "forbidden");
   await expectError("U7 direct online order insert blocked without approval", () =>
     client.query(`INSERT INTO orders (id,user_id,customer_name,customer_phone,payment_method,payment_status,order_status)
@@ -188,7 +188,7 @@ try {
 
   // ---- Reject ----
   const SHIP2 = { name: "Asha D", phone: "9123456780", line1: "7 MG Road", city: "Pune", state: "Maharashtra", pincode: "400001" };
-  const sub2 = await submit(cust2, SHIP2, "UTRAUD2222");
+  const sub2 = await submit(cust2, SHIP2, "444444444444");
   const rj = await reject(admin, sub2.verification_id, "UTR not found");
   check("R1 rejection creates NO order; address preserved; cart restored",
     rj?.success === true && (await q(`SELECT count(*) c FROM orders WHERE user_id=$1`, [cust2]))[0].c === "0" &&
@@ -216,7 +216,7 @@ try {
     (await q(`SELECT count(*) c FROM (SELECT order_id FROM order_shipping_addresses GROUP BY order_id HAVING count(*)>1) d`))[0].c === "0");
   check("INT2 every order in this DB has exactly one shipping row",
     (await q(`SELECT count(*) c FROM orders o WHERE NOT EXISTS (SELECT 1 FROM order_shipping_addresses a WHERE a.order_id=o.id)`))[0].c === "0");
-  check("INT3 migrations applied in harness", migCount === 15, `count=${migCount}`);
+  check("INT3 migrations applied in harness", migCount === 18, `count=${migCount}`);
 
   console.log(`\nRESULT: ${pass}/${pass + fail} checks passed`);
 } catch (e) {

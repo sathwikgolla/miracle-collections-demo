@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Eye, GitCompareArrows, Heart, ShoppingCart, Bell } from "lucide-react";
+import { boutiquePath } from "@/lib/boutique";
 import type { Product } from "@/lib/types";
 import { useStore } from "@/context/StoreContext";
 import { Rating } from "@/components/ui/Rating";
@@ -21,6 +22,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
   const { isWishlisted, toggleWishlist, addToCart, toast, toggleCompare, isCompared, isNotified, toggleNotify } = useStore();
   const [quickView, setQuickView] = useState(false);
 
+  const boutique = product.storefront === "boutique";
   const wished = isWishlisted(product.id);
   const compared = isCompared(product.id);
   const notified = isNotified(product.id);
@@ -54,7 +56,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
   return (
     <>
       <Link
-        href={`/product/${product.slug}`}
+        href={boutique ? boutiquePath(product.slug) : `/product/${product.slug}`}
         className={cn(
           "group relative flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white transition-shadow hover:shadow-md",
           className
@@ -89,7 +91,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
           </div>
 
           {/* Top-right actions */}
-          <div className="absolute right-2 top-2 flex flex-col gap-1.5">
+          {!boutique && <div className="absolute right-2 top-2 flex flex-col gap-1.5">
             <button
               onClick={handleWishlist}
               aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
@@ -110,7 +112,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
             >
               <GitCompareArrows size={15} />
             </button>
-          </div>
+          </div>}
 
           {product.stock === 0 && (
             <div className="absolute inset-0 flex items-center justify-center bg-white/70">
@@ -119,7 +121,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
           )}
 
           {/* Quick view on hover */}
-          <button
+          {!boutique && <button
             onClick={(e) => {
               stop(e);
               setQuickView(true);
@@ -127,7 +129,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
             className="absolute inset-x-0 bottom-0 flex h-9 items-center justify-center gap-1.5 bg-black/80 text-xs font-semibold text-white backdrop-blur transition-opacity sm:hidden sm:group-hover:flex"
           >
             <Eye size={14} /> Quick View
-          </button>
+          </button>}
         </div>
 
         <div className="flex flex-1 flex-col p-2.5 sm:p-3">
@@ -149,7 +151,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
             <StockBadge stock={product.stock} />
           </div>
 
-          {showAddToCart && (
+          {!boutique && showAddToCart && (
             product.stock === 0 ? (
               <button
                 onClick={(e) => { stop(e); toggleNotify(product.id); }}
@@ -174,7 +176,7 @@ export function ProductCard({ product, showAddToCart = true, className }: Produc
         </div>
       </Link>
 
-      <QuickViewModal product={product} open={quickView} onClose={() => setQuickView(false)} />
+      {!boutique && <QuickViewModal product={product} open={quickView} onClose={() => setQuickView(false)} />}
     </>
   );
 }

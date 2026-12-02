@@ -1,5 +1,6 @@
 "use client";
 
+import { cartProduct } from "@/lib/boutique";
 import Link from "next/link";
 import { ArrowRight, ShoppingBag, Tag } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
@@ -12,7 +13,7 @@ const DELIVERY_CHARGE = 50;
 const FREE_DELIVERY_THRESHOLD = 499;
 
 export default function CartPage() {
-  const { cart, hydrated, products } = useStore();
+  const { cart, hydrated, products, loading } = useStore();
 
   if (hydrated && cart.length === 0) {
     return (
@@ -30,9 +31,8 @@ export default function CartPage() {
     );
   }
 
-  const getProductById = (id: string) => products.find((p: any) => p.id === id);
   const items = cart
-    .map((item) => ({ item, product: getProductById(item.productId) }))
+    .map((item) => ({ item, product: cartProduct(item, products) }))
     .filter((x) => x.product);
 
   const mrpTotal = items.reduce(
@@ -59,11 +59,16 @@ export default function CartPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         {/* Items */}
         <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-          {items.map(({ item }, i) => (
+          {cart.map((item, i) => (
             <div key={item.key} className={i > 0 ? "border-t border-neutral-100" : ""}>
               <CartItem item={item} />
             </div>
           ))}
+          {!loading && items.length < cart.length && (
+            <p className="border-t border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              Some items are no longer available. Remove them before checking out.
+            </p>
+          )}
           <div className="flex items-center justify-between border-t border-neutral-200 bg-neutral-50 px-4 py-3 text-xs text-neutral-500">
             <span>
               {deliveryCharge === 0

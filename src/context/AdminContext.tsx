@@ -246,12 +246,12 @@ interface AdminContextValue {
 
 const AdminContext = createContext<AdminContextValue | null>(null);
 
-export function AdminProvider({ children }: { children: ReactNode }) {
+export function AdminProvider({ children, initialBoutique }: { children: ReactNode; initialBoutique: Product[] }) {
   const {
     products: storeProducts,
     refreshCategories,
-    upsertProduct,
-    removeProduct,
+    upsertProduct: updateStoreProduct,
+    removeProduct: removeStoreProduct,
     refreshProduct,
   } = useStore();
 
@@ -260,7 +260,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   // double-invoke and route revisits never refetch the same dataset.
   const loadedRef = useRef<Set<string>>(new Set());
 
-  const products = storeProducts as unknown as AdminProduct[];
+  const [boutique, setBoutique] = useState(initialBoutique);
+  const products = useMemo(() => [...storeProducts, ...boutique] as AdminProduct[], [storeProducts, boutique]);
+  const upsertProduct = useCallback((product: Product) => {
+    setBoutique((rows) => product.storefront === "boutique"
+      ? [product, ...rows.filter((p) => p.id !== product.id)]
+      : rows.filter((p) => p.id !== product.id));
+    if (product.storefront === "boutique") removeStoreProduct(product.id);
+    else updateStoreProduct(product);
+  }, [removeStoreProduct, updateStoreProduct]);
+  const removeProduct = useCallback((id: string) => {
+    setBoutique((rows) => rows.filter((p) => p.id !== id));
+    removeStoreProduct(id);
+  }, [removeStoreProduct]);
   
   // Supabase-backed state
   const [categories, setCategories] = useState<AdminCategory[]>([]);
